@@ -6,6 +6,18 @@
 
 本项目基于开源工具 [ssh-hold](https://github.com/CherryLover/ssh-hold)，使用 Rust 提供 HTTP API、SQLite 配置存储、登录认证、JumpServer 集成及 PTY/WebSocket 多标签终端。SSH 通道的创建、复用和生命周期管理仍由 ssh-hold 负责，程序运行不再依赖 Node.js。
 
+## 产品截图
+
+以下截图仅用于演示，使用的是虚构的通道名称和地址，不包含真实基础设施信息。截图展示英文界面，以及连接 SSH 通道后进入 Web 终端的效果。
+
+### 通道列表
+
+![英文通道列表](docs/assets/english-channel-list.png)
+
+### 已连接的 SSH Web 终端
+
+![英文 SSH Web 终端](docs/assets/english-web-terminal.png)
+
 ## 功能
 
 - 添加、编辑、连接、断开和删除通道，支持为通道设置分组，并按名称、地址、分组、状态和认证方式筛选。

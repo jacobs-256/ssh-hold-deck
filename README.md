@@ -4,6 +4,18 @@
 
 A Rust web management service built on top of the open-source [ssh-hold](https://github.com/CherryLover/ssh-hold) tool. SSH Hold Deck adds a browser-based console, SQLite configuration storage, multi-tab web terminals, and JumpServer integration while delegating SSH channel creation and lifecycle management to ssh-hold. The application runs without Node.js.
 
+## Product Screenshots
+
+The following screenshots use fictional channels and addresses for demonstration purposes. They show the English interface and a connected SSH web terminal.
+
+### Channel List
+
+![English channel list](docs/assets/english-channel-list.png)
+
+### Connected SSH Web Terminal
+
+![English connected SSH web terminal](docs/assets/english-web-terminal.png)
+
 ## Features
 
 - Create, edit, connect, disconnect, and delete channels; assign channels to groups and filter by name, address, group, status, or authentication method.
