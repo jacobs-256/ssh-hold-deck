@@ -183,6 +183,7 @@ impl App {
                 "operatingSystem",
                 "architecture",
                 "note",
+                "group",
             ] {
                 if key != "started" || value[key].is_null() {
                     value[key] = json!(s(&c, key));
@@ -570,7 +571,7 @@ impl App {
                 .filter(|port| (1..=65535).contains(port))
                 .ok_or_else(|| Error::bad("请先编辑并填写有效端口"))?,
         };
-        let c = json!({"source":"manual","target":body["target"],"port":port,"auth":body["auth"].as_str().unwrap_or("password"),"identity":body.get("identity").unwrap_or(&old["identity"]),"password":if s(body,"password").is_empty(){s(old,"password")}else{s(body,"password")},"jump":s(body,"jump"),"insecure":body["insecure"]==true});
+        let c = json!({"source":"manual","target":body["target"],"port":port,"auth":body["auth"].as_str().unwrap_or("password"),"identity":body.get("identity").unwrap_or(&old["identity"]),"password":if s(body,"password").is_empty(){s(old,"password")}else{s(body,"password")},"jump":s(body,"jump"),"insecure":body["insecure"]==true,"group":s(body,"group")});
         let available = availability(&c);
         if available["canConnect"] != true {
             return Err(Error::bad(s(&available, "connectDisabledReason")));
@@ -718,6 +719,10 @@ pub async fn api(
         .as_ref()
         .map(|config| s(config, "note").to_owned())
         .unwrap_or_default();
+    let previous_group = old
+        .as_ref()
+        .map(|config| s(config, "group").to_owned())
+        .unwrap_or_default();
     let mut config = if create || *method == Method::PUT {
         app.identity(&mut body)?;
         app.config_input(&body, &old.clone().unwrap_or(json!({}))).await?
@@ -733,6 +738,14 @@ pub async fn api(
             return Err(Error::bad("备注不能超过 500 个字符"));
         }
         config["note"] = json!(note.trim());
+        let group = match body.get("group") {
+            Some(value) => value.as_str().ok_or_else(|| Error::bad("分组格式无效"))?,
+            None => &previous_group,
+        };
+        if group.chars().count() > 100 {
+            return Err(Error::bad("分组名称不能超过 100 个字符"));
+        }
+        config["group"] = json!(group.trim());
     }
     if rename {
         if let Some(previous) = old.as_ref() {
@@ -742,6 +755,18 @@ pub async fn api(
     let a = availability(&config);
     if a["canConnect"] != true {
         return Err(Error::bad(s(&a, "connectDisabledReason")));
+    }
+    if query.get("action").map(String::as_str) == Some("save") {
+        if rename {
+            app.stop_channel(&name).await?;
+            app.store.rename(&name, &target_name, &config)?;
+        } else {
+            app.store.save(&target_name, &config)?;
+            if !create { app.stop_channel(&target_name).await?; }
+        }
+        app.store.snapshot(&target_name, &json!({"status":"已断开","keepalive":"停了","remote":"","checkedAt":now()}))?;
+        let channel = app.channels()?.as_array().unwrap().iter().find(|c| c["name"] == target_name).cloned().unwrap_or_else(|| json!({"name":target_name,"status":"已断开","keepalive":"停了"}));
+        return Ok(ok(json!({"ok":true,"channel":channel})));
     }
     app.proxy(&target_name, &config).await?;
     let resolved = app.resolve(&config).await?;

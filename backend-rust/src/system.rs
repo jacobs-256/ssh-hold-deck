@@ -224,6 +224,20 @@ pub async fn api(
             return Ok(ok(agent_list()));
         }
     }
+    if path == "/api/settings/ui" {
+        if *method == Method::POST {
+            let view_mode = body["viewMode"]
+                .as_str()
+                .filter(|mode| ["list", "grouped"].contains(mode))
+                .ok_or_else(|| Error::bad("视图模式无效"))?;
+            app.store.set("uiViewMode", view_mode)?;
+        }
+        let view_mode = app
+            .store
+            .setting("uiViewMode")?
+            .unwrap_or_else(|| "list".into());
+        return Ok(ok(json!({"viewMode":view_mode})));
+    }
     if path == "/api/settings/refresh" {
         if *method == Method::POST {
             let n = body["seconds"]

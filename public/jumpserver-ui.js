@@ -13,15 +13,16 @@ function createJumpServerUI({ api, showMessage, changed }) {
   region.hidden = true;
   region.innerHTML = I18n.html(`
     <label>JumpServer<span class="asset-search"><select name="serverId" required></select><button type="button" class="icon-button" data-action="configure" title="配置 JumpServer" aria-label="配置 JumpServer"><i data-lucide="server-cog"></i></button></span></label>
-    <label>资产搜索<span class="asset-search"><input type="search" name="assetSearch" placeholder="名称或 IP 地址" autocomplete="off"><button type="button" class="icon-button" data-action="search" title="搜索资产" aria-label="搜索资产"><i data-lucide="search"></i></button></span></label>
-    <label>服务器资产<select name="assetId" size="6" required aria-label="服务器资产"></select></label>
+    <label>服务器资产<span class="asset-search"><input type="search" name="assetSearch" list="jumpserver-asset-options" placeholder="搜索或选择资产名称 / IP 地址" autocomplete="off" required><button type="button" class="icon-button" data-action="search" title="搜索资产" aria-label="搜索资产"><i data-lucide="search"></i></button></span><datalist id="jumpserver-asset-options"></datalist><input type="hidden" name="assetId"></label>
     <div class="asset-pagination"><span role="status"></span><button type="button" class="icon-button" data-action="previous" title="上一页" aria-label="上一页"><i data-lucide="chevron-left"></i></button><button type="button" class="icon-button" data-action="next" title="下一页" aria-label="下一页"><i data-lucide="chevron-right"></i></button></div>
     <label>登录账号<select name="account" required></select></label>`);
   manual.before(region);
   const source = form.elements.source, serverSelect = form.elements.serverId;
   const sourceLabel = source.closest('label');
-  const assetSelect = form.elements.assetId, accountSelect = form.elements.account;
+  const assetSelect = form.elements.assetId, assetSearch = form.elements.assetSearch, assetOptions = region.querySelector('#jumpserver-asset-options'), accountSelect = form.elements.account;
   const pagination = region.querySelector('.asset-pagination span');
+  region.querySelector('.asset-pagination').hidden = true;
+  let assetChoices = new Map(), allAssets = [];
   let servers = [], offset = 0, count = 0, assetRequest = 0, accountRequest = 0, openRequest = 0, debounce;
   let selection = null;
   const settingsButton = document.querySelector('#jumpserver-menu');
@@ -86,7 +87,7 @@ function createJumpServerUI({ api, showMessage, changed }) {
     }
   }
   function clearSelection() {
-    selection = null; assetSelect.replaceChildren(); accountSelect.innerHTML = I18n.html('<option value="">请先选择资产</option>');
+    selection = null; assetSelect.value = ''; assetOptions.replaceChildren(); assetChoices.clear(); accountSelect.innerHTML = I18n.html('<option value="">请先选择资产</option>');
     accountRequest++; assetRequest++; count = 0; pagination.textContent = '';
     region.querySelector('[data-action=previous]').disabled = true;
     region.querySelector('[data-action=next]').disabled = true;
@@ -104,6 +105,16 @@ function createJumpServerUI({ api, showMessage, changed }) {
       if (!selection.accounts.length) error.textContent = I18n.t('该资产没有可用的托管账号，或没有账号连接权限');
     } catch (e) { if (request === accountRequest) { accountSelect.innerHTML = I18n.html('<option value="">账号不可用</option>'); error.textContent = e.message; } }
   }
+  function renderAssetOptions(preferred) {
+    const query = assetSearch.value.trim().toLowerCase();
+    const sorted = allAssets.filter(asset => !query || `${asset.name} ${asset.address}`.toLowerCase().includes(query)).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN'));
+    assetChoices = new Map(sorted.map(a => [`${a.name} · ${a.address}`, a]));
+    assetOptions.replaceChildren(...sorted.map(a => new Option(`${a.name} · ${a.address}`)));
+    if (preferred?.assetId && !sorted.some(a => a.id === preferred.assetId)) { const label = `${preferred.assetName} · ${preferred.assetAddress}`; assetChoices.set(label, { id: preferred.assetId, name: preferred.assetName, address: preferred.assetAddress }); assetOptions.prepend(new Option(label)); }
+    assetSelect.value = preferred?.assetId || '';
+    if (preferred?.assetName) assetSearch.value = `${preferred.assetName} · ${preferred.assetAddress}`;
+    pagination.textContent = count ? `${sorted.length} / ${count}` : I18n.t('没有匹配的资产');
+  }
   async function searchAssets(preferred) {
     const request = ++assetRequest;
     const serverId = serverSelect.value;
@@ -114,16 +125,16 @@ function createJumpServerUI({ api, showMessage, changed }) {
     region.querySelector('[data-action=next]').disabled = true;
     if (!serverId) return;
     try {
-      const query = new URLSearchParams({ search: form.elements.assetSearch.value, offset: String(offset) });
-      const result = await api(`/api/jumpservers/${serverId}/assets?${query}`);
-      if (request !== assetRequest || serverId !== serverSelect.value) return;
-      count = result.count;
-      assetSelect.innerHTML = result.results.map(a => `<option value="${escape(a.id)}" ${a.active ? '' : 'disabled'} title="${escape(a.name)} · ${escape(a.address)}">${escape(a.name)} · ${escape(a.address)}</option>`).join('');
-      if (preferred?.assetId && !result.results.some(a => a.id === preferred.assetId)) assetSelect.insertAdjacentHTML('afterbegin', `<option value="${escape(preferred.assetId)}">${escape(preferred.assetName)} · ${escape(preferred.assetAddress)}</option>`);
-      assetSelect.value = preferred?.assetId || '';
-      pagination.textContent = count ? `${offset + 1}–${Math.min(offset + 30, count)} / ${count}` : I18n.t('没有匹配的资产');
-      region.querySelector('[data-action=previous]').disabled = offset === 0;
-      region.querySelector('[data-action=next]').disabled = offset + 30 >= count;
+      const pageSize = 100;
+      allAssets = [];
+      for (let pageOffset = 0;; pageOffset += pageSize) {
+        const result = await api(`/api/jumpservers/${serverId}/assets?offset=${pageOffset}`);
+        if (request !== assetRequest || serverId !== serverSelect.value) return;
+        allAssets.push(...result.results);
+        if (!result.results.length || allAssets.length >= result.count || result.results.length < pageSize) break;
+      }
+      count = allAssets.length;
+      renderAssetOptions(preferred);
       if (preferred?.assetId) await accounts(preferred.assetId, preferred.account);
     } catch (e) { if (request === assetRequest) { pagination.textContent = I18n.t('资产读取失败'); error.textContent = e.message; } }
   }
@@ -134,10 +145,9 @@ function createJumpServerUI({ api, showMessage, changed }) {
     }
   };
   serverSelect.onchange = () => { clearTimeout(debounce); offset = 0; searchAssets(); };
-  assetSelect.onchange = () => { error.textContent = ''; accounts(assetSelect.value); };
-  const search = () => { clearTimeout(debounce); offset = 0; searchAssets(); };
-  form.elements.assetSearch.oninput = () => { clearSelection(); clearTimeout(debounce); debounce = setTimeout(search, 350); };
-  form.elements.assetSearch.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); search(); } };
+  const search = () => { renderAssetOptions(); };
+  assetSearch.oninput = () => { const choice = assetChoices.get(assetSearch.value); if (choice) { assetSelect.value = choice.id; error.textContent = ''; accounts(choice.id); return; } clearSelection(); renderAssetOptions(); };
+  assetSearch.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); const choice = assetChoices.get(assetSearch.value); if (choice) { assetSelect.value = choice.id; accounts(choice.id); } else renderAssetOptions(); } };
   region.querySelector('[data-action=search]').onclick = search;
   region.querySelector('[data-action=previous]').onclick = () => { offset = Math.max(0, offset - 30); searchAssets(); };
   region.querySelector('[data-action=next]').onclick = () => { offset += 30; searchAssets(); };

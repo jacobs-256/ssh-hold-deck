@@ -14,14 +14,16 @@ esac
 `, { mode: 0o700 });
   });
   await app.setup();
-  const config = { name: 'created-test', target: 'root@example.com', auth: 'password', password: 'secret', port: 22 };
+  const config = { name: 'created-test', target: 'root@example.com', auth: 'password', password: 'secret', port: 22, group: '生产' };
   const created = await app.api('/api/channels', config);
   assert.equal(created.response.status, 201);
+  assert.equal(created.data.channel.group, '生产');
   const time = created.data.channel.started;
   assert.match(time, /^\d{4}-\d{2}-\d{2} /);
   assert.notEqual(time, '2099-01-01 00:00:00');
-  const edited = await app.api('/api/channels/created-test', { ...config, createdAt: '2099-01-01' }, 'PUT');
+  const edited = await app.api('/api/channels/created-test', { ...config, group: '测试', createdAt: '2099-01-01' }, 'PUT');
   assert.equal(edited.data.channel.started, time);
+  assert.equal(edited.data.channel.group, '测试');
   const connected = await app.api('/api/channels/created-test?action=reconnect', {});
   assert.equal(connected.data.channel.started, time);
   const refreshed = await app.api('/api/channels/refresh', {});

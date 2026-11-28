@@ -6,7 +6,7 @@ A Rust web management service built on top of the open-source [ssh-hold](https:/
 
 ## Features
 
-- Create, edit, connect, disconnect, and delete channels; filter by name, address, status, or authentication method.
+- Create, edit, connect, disconnect, and delete channels; assign channels to groups and filter by name, address, group, status, or authentication method.
 - Separate username and host fields; password authentication, private-key paths, and private-key file selection.
 - Use an existing connected channel as a jump host by reusing its ControlMaster socket.
 - Read lists directly from SQLite; configure background status checks under Settings → Refresh Settings (5–3600 seconds, default 30). Changes are pushed to open pages through SSE and update affected rows automatically; manual refresh checks immediately.

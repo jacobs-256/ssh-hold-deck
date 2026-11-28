@@ -1,13 +1,21 @@
 (() => {
   const t = I18n.t;
   const symbol = name => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+  const platformIcon = row => {
+    const system = String(row.operatingSystem || '').toLowerCase();
+    const match = [['ubuntu',/ubuntu/],['debian',/debian/],['redhat',/red hat|rhel/],['fedora',/fedora/],['alpine',/alpine/],['rocky',/rocky/],['centos',/centos/],['apple',/darwin|macos|mac os/],['linux',/linux/]].find(([, pattern]) => pattern.test(system));
+    const icon = match?.[0];
+    return icon ? `<span class="channel-platform" data-platform="${icon}" aria-hidden="true"><span class="platform-mark" style="--platform-icon:url('/assets/platforms/${icon}.svg')"></span></span>` : `<span class="channel-platform" aria-hidden="true">${symbol(/windows|mingw|msys/.test(system) ? 'panels-top-left' : 'monitor')}</span>`;
+  };
   const page = document.createElement('section'); page.className='dashboard-page';
-  page.innerHTML=I18n.html(`<div class="dashboard-heading"><h1>Dashboard</h1><p>SSH Hold Deck</p></div><div class="cli-banner" role="status"><span class="dashboard-symbol">${symbol('terminal')}</span><div class="cli-description"><h2>正在检测 ssh-hold…</h2><p></p></div><button type="button" class="secondary" data-cli="check" title="重新检测" aria-label="重新检测">${symbol('refresh-cw')}</button><button type="button" class="primary" data-cli="install" hidden>${symbol('download')}<span>安装 ssh-hold</span></button></div><div class="dashboard-stats">${[['total','全部通道','layers'],['up','畅通','circle-check'],['down','已断开','unplug']].map(([key,label,icon])=>`<button type="button" class="dashboard-stat" data-filter="${key}"><div><span>${t(label)}</span><strong data-stat="${key}">—</strong></div><span class="dashboard-symbol">${symbol(icon)}</span></button>`).join('')}</div><div class="dashboard-shortcuts"><button type="button" class="primary" data-shortcut="add">${symbol('plus')}添加通道</button><button type="button" class="secondary" data-shortcut="channels">${symbol('layers')}通道列表</button></div><section class="dashboard-recent"><h2>最近通道</h2><div class="recent-channels"></div></section>`);
+  page.innerHTML=I18n.html(`<div class="dashboard-heading"><h1>Dashboard</h1><p>SSH Hold Deck</p></div><div class="cli-banner" role="status"><span class="dashboard-symbol">${symbol('terminal')}</span><div class="cli-description"><h2>正在检测 ssh-hold…</h2><p></p></div><button type="button" class="secondary" data-cli="check" title="重新检测" aria-label="重新检测">${symbol('refresh-cw')}</button><button type="button" class="primary" data-cli="install" hidden>${symbol('download')}<span>安装 ssh-hold</span></button></div><div class="dashboard-stats">${[['total','全部通道','layers'],['up','畅通','circle-check'],['down','已断开','unplug']].map(([key,label,icon])=>`<button type="button" class="dashboard-stat" data-filter="${key}"><div><span>${t(label)}</span><strong data-stat="${key}">—</strong></div><span class="dashboard-symbol">${symbol(icon)}</span></button>`).join('')}</div><section class="dashboard-os"><h2>操作系统</h2><div class="os-stat-list"></div></section><div class="dashboard-shortcuts"><button type="button" class="primary" data-shortcut="add">${symbol('plus')}添加通道</button><button type="button" class="secondary" data-shortcut="channels">${symbol('layers')}通道列表</button></div><section class="dashboard-recent"><h2>最近通道</h2><div class="recent-channels"></div></section>`);
   page.querySelector('.dashboard-heading p')?.remove();
   document.querySelector('main').append(page);
   const navigation=document.createElement('button');navigation.type='button';navigation.className='dashboard-nav';navigation.innerHTML=`${symbol('layout-dashboard')}<span>Dashboard</span>`;navigation.title='Dashboard';
   const nav=document.createElement('nav');nav.className='dashboard-navigation';nav.append(navigation);document.querySelector('.logo').after(nav);
   const list=document.querySelector('.recent-channels');
+  const osStats=page.querySelector('.os-stat-list');
+  const osLabel = value => { const text=String(value||'').trim(); if(!text)return '未知'; const match=[['Ubuntu',/ubuntu/i],['Debian',/debian/i],['Red Hat',/red hat|rhel/i],['Fedora',/fedora/i],['Alpine',/alpine/i],['Rocky',/rocky/i],['CentOS',/centos/i],['macOS',/darwin|macos|mac os/i],['Linux',/linux/i],['Windows',/windows|mingw|msys/i]].find(([,pattern])=>pattern.test(text)); return match?.[0]||text; };
   const escape = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const recent = page.querySelector('.dashboard-recent');
   const columns = document.createElement('div'); columns.className = 'dashboard-columns';
@@ -117,7 +125,9 @@
   function update() {
     for(const key of ['total','up','down'])page.querySelector(`[data-stat=${key}]`).textContent=document.getElementById(key).textContent;
     const rows=typeof data==='undefined'?[]:data;
-    list.innerHTML=rows.length?rows.slice(0,6).map(row=>`<button type="button" class="recent-channel" data-channel="${escape(row.name)}"><span class="dashboard-symbol">${symbol('server')}</span><span class="recent-description"><b>${escape(row.name)}</b><small>${escape(row.target)}</small></span><span class="pill ${row.status==='畅通'?'up':'down'}">${escape(t(row.status||'未知'))}</span>${symbol('chevron-right')}</button>`).join(''):`<div class="dashboard-empty">${symbol('server')}<span>${t('暂无通道')}</span></div>`;
+    const operatingSystems=new Map(); rows.forEach(row=>{const label=osLabel(row.operatingSystem); operatingSystems.set(label,(operatingSystems.get(label)||0)+1);});
+    osStats.innerHTML=operatingSystems.size?[...operatingSystems.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([label,count])=>`<div class="os-stat"><span>${platformIcon({operatingSystem:label})}<b>${escape(label)}</b></span><strong>${count}</strong></div>`).join(''):`<span class="os-empty">暂无数据</span>`;
+    list.innerHTML=rows.length?rows.slice(0,6).map(row=>`<button type="button" class="recent-channel" data-channel="${escape(row.name)}">${platformIcon(row)}<span class="recent-description"><b>${escape(row.name)}</b><small>${escape(row.target)}</small></span><span class="pill ${row.status==='畅通'?'up':'down'}">${escape(t(row.status||'未知'))}</span>${symbol('chevron-right')}</button>`).join(''):`<div class="dashboard-empty">${symbol('server')}<span>${t('暂无通道')}</span></div>`;
     if(visible) document.querySelectorAll('.sidebar button[data-status]').forEach(button=>{button.classList.remove('active');button.setAttribute('aria-pressed','false');});
     lucide.createIcons();
   }

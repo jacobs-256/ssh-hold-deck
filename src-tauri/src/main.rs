@@ -274,7 +274,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![desktop_settings, desktop_save_backup, desktop_open_link, updates::desktop_update])
         .setup({ let backend = backend.clone(); move |app| {
             let state = backend.clone();
-            let navigation_app = app.handle().clone();
             let external_app = app.handle().clone();
             app.manage(backend.clone());
             let config = app.path().app_config_dir()?.join("desktop-settings.json");
@@ -332,12 +331,8 @@ fn main() {
                 .on_navigation(move |url| {
                     if url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") { return true; }
                     let expected = *state.port.lock().unwrap();
-                    let allowed = url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
-                        && expected.is_some() && url.port() == expected;
-                    if !allowed && matches!(url.scheme(), "https" | "http") {
-                        let _ = navigation_app.opener().open_url(url.as_str(), None::<&str>);
-                    }
-                    allowed
+                    url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
+                        && expected.is_some() && url.port() == expected
                 }).build()?;
             window.on_window_event(close_handler);
             let handle = app.handle().clone();
