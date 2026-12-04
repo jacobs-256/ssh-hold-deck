@@ -247,7 +247,7 @@ mod tests {
                     let body:Value=serde_json::from_slice(&body).unwrap();assert_eq!(body["account"],"root");
                     json!({"id":id,"value":format!("temporary-{}",tokens.fetch_add(1,Ordering::SeqCst))})
                 }else if uri.path().ends_with("assets/") {
-                    assert!(uri.query().unwrap().contains("search=a%26b"));json!({"count":1,"results":[{"id":id,"name":"asset","address":"10.0.0.1"}]})
+                    assert!(uri.query().unwrap().contains("search=a%26b"));assert!(uri.query().unwrap().contains("limit=30"));json!({"count":1,"results":[{"id":id,"name":"asset","address":"10.0.0.1"}]})
                 }else {
                     json!({"id":id,"name":"asset","address":"10.0.0.1","permed_protocols":[{"name":"ssh","port":22}],"permed_accounts":[{"alias":"root","username":"root","has_secret":true,"actions":["connect"]},{"alias":"bad","username":"@INPUT","has_secret":true,"actions":["connect"]}]})
                 }; Json(data)

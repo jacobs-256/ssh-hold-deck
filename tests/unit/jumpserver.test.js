@@ -33,6 +33,19 @@ test('HTTP signature includes exact query string and UTC date', () => {
   assert.equal(headers['X-JMS-ORG'], server.orgId);
 });
 
+test('asset listing forwards the requested page size and preserves the total count', async () => {
+  let requested;
+  const client = new JumpServerClient(server, async url => {
+    requested = new URL(url).searchParams;
+    return Response.json({ count: 125, results: [{ id: assetId, name: 'Linux', address: '10.0.0.1' }] });
+  });
+  const result = await client.assets('db server', 100, 100);
+  assert.equal(requested.get('limit'), '100');
+  assert.equal(requested.get('offset'), '100');
+  assert.equal(requested.get('search'), 'db server');
+  assert.equal(result.count, 125);
+});
+
 test('organization discovery uses user permissions and excludes global and system scopes', async () => {
   const client = new JumpServerClient(server, async url => {
     assert.ok(url.endsWith('/api/v1/users/profile/permissions/'));

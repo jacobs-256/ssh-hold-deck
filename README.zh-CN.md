@@ -4,7 +4,20 @@
 
 [English](README.md) | **简体中文**
 
-本项目基于开源工具 [ssh-hold](https://github.com/CherryLover/ssh-hold)，使用 Rust 提供 HTTP API、SQLite 配置存储、登录认证、JumpServer 集成及 PTY/WebSocket 多标签终端。SSH 通道的创建、复用和生命周期管理仍由 ssh-hold 负责，程序运行不再依赖 Node.js。
+SSH Hold Deck 面向需要让 AI Agent 参与远程开发或运维、又不希望交出服务器 SSH 密码的开发者。项目基于开源工具 [ssh-hold](https://github.com/CherryLover/ssh-hold)，提供本地 Web 控制台、持久化配置、多标签 Web 终端、JumpServer 集成和 Agent Skill 管理，程序运行不再依赖 Node.js。
+
+## 为什么需要 SSH Hold Deck？
+
+远程开发和运维经常陷入两难：把服务器密码交给 AI Agent，才能获得自动化效率；不交密码，又只能手动完成每一步。SSH Hold Deck 将这两件事分开处理：由你先建立并验证 SSH 连接，将凭据保留在本地服务中，再通过内置 Skill 让 AI Agent 复用已经授权的通道。这样，Agent 可以在服务器上执行任务，而不需要反复获取或看到原始 SSH 密码。
+
+它主要解决以下实际问题：
+
+- **避免凭据进入提示词和聊天记录**：Agent 获取的是通道和任务接口，而不是服务器密码或私钥内容。
+- **一次连接，持续复用**：通过 ssh-hold 建立长连接，多个命令、会话和 Agent 任务可以复用同一通道，减少重复登录。
+- **保留人工控制权**：由你决定创建哪些通道、何时连接，以及为哪些 Agent 安装 Skill；断开通道即可立即切断访问路径。
+- **统一处理不同服务器**：在一个本地控制台中管理直连 SSH 主机和 JumpServer 资产，并可随时打开 Web 终端进行人工检查或接管。
+
+SSH Hold Deck 不能替代本机安全和 Agent 权限控制。它提供的是一个清晰、实用的边界：凭据留在你控制的本地 SSH 服务中，Agent 通过明确、可复用的连接开展工作。
 
 ## 产品截图
 

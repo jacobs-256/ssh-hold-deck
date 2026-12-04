@@ -2,7 +2,20 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-A Rust web management service built on top of the open-source [ssh-hold](https://github.com/CherryLover/ssh-hold) tool. SSH Hold Deck adds a browser-based console, SQLite configuration storage, multi-tab web terminals, and JumpServer integration while delegating SSH channel creation and lifecycle management to ssh-hold. The application runs without Node.js.
+SSH Hold Deck is a local control plane for developers who need AI agents to work on remote servers without handing over SSH passwords. It builds on the open-source [ssh-hold](https://github.com/CherryLover/ssh-hold) tool and adds a browser console, persistent configuration, multi-tab web terminals, JumpServer integration, and agent Skill management. The application runs without Node.js.
+
+## Why SSH Hold Deck?
+
+Remote development and operations often force an uncomfortable choice: give an AI agent the server password so it can work, or keep the password private and lose the speed of automation. SSH Hold Deck separates those concerns. You establish and authenticate the SSH connection yourself, keep the credentials in the local service, and let an AI agent reuse the approved channel through the bundled Skill. The agent can perform work on the server without repeatedly seeing or asking for the raw SSH password.
+
+This is useful when you need to:
+
+- **Keep secrets out of prompts and chat logs:** the agent receives a channel and task interface, not the server password or private-key contents.
+- **Start once, work repeatedly:** an ssh-hold long-lived channel can be reused across commands, sessions, and agent tasks instead of reconnecting every time.
+- **Retain human control:** you decide which channels exist, when they connect, and which agent Skill is installed; disconnecting a channel immediately removes its path to the server.
+- **Use the same workflow across environments:** manage direct SSH hosts and JumpServer assets from one local console, with browser terminals available for human review and intervention.
+
+SSH Hold Deck does not remove the need to secure the local machine or to limit what an agent is allowed to do. It gives teams a practical boundary: credentials stay with the locally controlled SSH service, while the agent works through an explicit, reusable connection.
 
 ## Product Screenshots
 

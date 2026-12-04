@@ -600,11 +600,20 @@ async fn jump_api(
                     .transpose()
                     .map_err(|_| Error::bad("分页参数无效"))?
                     .unwrap_or(0);
+                let limit = query
+                    .get("limit")
+                    .map(|value| value.parse::<u64>())
+                    .transpose()
+                    .map_err(|_| Error::bad("分页参数无效"))?
+                    .unwrap_or(30);
+                if limit == 0 || limit > 1000 {
+                    return Err(Error::bad("分页参数无效"));
+                }
                 Ok(ok(jumpserver::assets(
                     &server,
                     query.get("search").map(String::as_str).unwrap_or(""),
                     offset,
-                    30,
+                    limit,
                 )
                 .await?))
             }

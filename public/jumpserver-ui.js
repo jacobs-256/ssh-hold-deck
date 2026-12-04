@@ -13,13 +13,16 @@ function createJumpServerUI({ api, showMessage, changed }) {
   region.hidden = true;
   region.innerHTML = I18n.html(`
     <label>JumpServer<span class="asset-search"><select name="serverId" required></select><button type="button" class="icon-button" data-action="configure" title="配置 JumpServer" aria-label="配置 JumpServer"><i data-lucide="server-cog"></i></button></span></label>
-    <label>服务器资产<span class="asset-search"><input type="search" name="assetSearch" list="jumpserver-asset-options" placeholder="搜索或选择资产名称 / IP 地址" autocomplete="off" required><button type="button" class="icon-button" data-action="search" title="搜索资产" aria-label="搜索资产"><i data-lucide="search"></i></button></span><datalist id="jumpserver-asset-options"></datalist><input type="hidden" name="assetId"></label>
+    <label>服务器资产<span class="asset-combobox"><span class="asset-search"><input type="search" name="assetSearch" placeholder="搜索或选择资产名称 / IP 地址" autocomplete="off" required aria-autocomplete="list" aria-controls="jumpserver-asset-options" aria-expanded="false"><button type="button" class="icon-button" data-action="search" title="搜索资产" aria-label="搜索资产"><i data-lucide="search"></i></button></span><div id="jumpserver-asset-options" class="asset-popover" role="listbox" hidden></div></span><input type="hidden" name="assetId"></label>
     <div class="asset-pagination"><span role="status"></span><button type="button" class="icon-button" data-action="previous" title="上一页" aria-label="上一页"><i data-lucide="chevron-left"></i></button><button type="button" class="icon-button" data-action="next" title="下一页" aria-label="下一页"><i data-lucide="chevron-right"></i></button></div>
     <label>登录账号<select name="account" required></select></label>`);
   manual.before(region);
   const source = form.elements.source, serverSelect = form.elements.serverId;
   const sourceLabel = source.closest('label');
   const assetSelect = form.elements.assetId, assetSearch = form.elements.assetSearch, assetOptions = region.querySelector('#jumpserver-asset-options'), accountSelect = form.elements.account;
+  const assetCombobox = assetSearch.closest('.asset-combobox');
+  const closeAssetOptions = () => { assetOptions.hidden = true; assetSearch.setAttribute('aria-expanded', 'false'); };
+  const openAssetOptions = () => { if (assetOptions.childElementCount) { assetOptions.hidden = false; assetSearch.setAttribute('aria-expanded', 'true'); } };
   const pagination = region.querySelector('.asset-pagination span');
   region.querySelector('.asset-pagination').hidden = true;
   let assetChoices = new Map(), allAssets = [];
@@ -87,7 +90,7 @@ function createJumpServerUI({ api, showMessage, changed }) {
     }
   }
   function clearSelection() {
-    selection = null; assetSelect.value = ''; assetOptions.replaceChildren(); assetChoices.clear(); accountSelect.innerHTML = I18n.html('<option value="">请先选择资产</option>');
+    selection = null; assetSelect.value = ''; assetOptions.replaceChildren(); assetChoices.clear(); closeAssetOptions(); accountSelect.innerHTML = I18n.html('<option value="">请先选择资产</option>');
     accountRequest++; assetRequest++; count = 0; pagination.textContent = '';
     region.querySelector('[data-action=previous]').disabled = true;
     region.querySelector('[data-action=next]').disabled = true;
@@ -109,11 +112,27 @@ function createJumpServerUI({ api, showMessage, changed }) {
     const query = assetSearch.value.trim().toLowerCase();
     const sorted = allAssets.filter(asset => !query || `${asset.name} ${asset.address}`.toLowerCase().includes(query)).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN'));
     assetChoices = new Map(sorted.map(a => [`${a.name} · ${a.address}`, a]));
-    assetOptions.replaceChildren(...sorted.map(a => new Option(`${a.name} · ${a.address}`)));
-    if (preferred?.assetId && !sorted.some(a => a.id === preferred.assetId)) { const label = `${preferred.assetName} · ${preferred.assetAddress}`; assetChoices.set(label, { id: preferred.assetId, name: preferred.assetName, address: preferred.assetAddress }); assetOptions.prepend(new Option(label)); }
+    assetOptions.replaceChildren(...sorted.map((asset, index) => {
+      const label = `${asset.name} · ${asset.address}`;
+      const option = document.createElement('button');
+      option.type = 'button'; option.className = 'asset-option'; option.role = 'option';
+      option.dataset.value = label; option.dataset.index = String(index);
+      option.textContent = label; option.title = label;
+      option.addEventListener('click', () => selectAsset(asset, label));
+      return option;
+    }));
+    if (preferred?.assetId && !sorted.some(a => a.id === preferred.assetId)) {
+      const label = `${preferred.assetName} · ${preferred.assetAddress}`;
+      const preferredAsset = { id: preferred.assetId, name: preferred.assetName, address: preferred.assetAddress };
+      assetChoices.set(label, preferredAsset);
+      const option = document.createElement('button'); option.type = 'button'; option.className = 'asset-option'; option.role = 'option'; option.dataset.value = label; option.textContent = label; option.title = label; option.addEventListener('click', () => selectAsset(preferredAsset, label)); assetOptions.prepend(option);
+    }
     assetSelect.value = preferred?.assetId || '';
     if (preferred?.assetName) assetSearch.value = `${preferred.assetName} · ${preferred.assetAddress}`;
     pagination.textContent = count ? `${sorted.length} / ${count}` : I18n.t('没有匹配的资产');
+  }
+  function selectAsset(asset, label = `${asset.name} · ${asset.address}`) {
+    assetSearch.value = label; assetSelect.value = asset.id; error.textContent = ''; closeAssetOptions(); accounts(asset.id);
   }
   async function searchAssets(preferred) {
     const request = ++assetRequest;
@@ -126,14 +145,17 @@ function createJumpServerUI({ api, showMessage, changed }) {
     if (!serverId) return;
     try {
       const pageSize = 100;
+      let totalCount = 0;
       allAssets = [];
-      for (let pageOffset = 0;; pageOffset += pageSize) {
-        const result = await api(`/api/jumpservers/${serverId}/assets?offset=${pageOffset}`);
+      for (let pageOffset = 0;;) {
+        const result = await api(`/api/jumpservers/${serverId}/assets?offset=${pageOffset}&limit=${pageSize}`);
         if (request !== assetRequest || serverId !== serverSelect.value) return;
         allAssets.push(...result.results);
-        if (!result.results.length || allAssets.length >= result.count || result.results.length < pageSize) break;
+        totalCount = Number(result.count) || allAssets.length;
+        if (!result.results.length || allAssets.length >= totalCount) break;
+        pageOffset += result.results.length;
       }
-      count = allAssets.length;
+      count = totalCount;
       renderAssetOptions(preferred);
       if (preferred?.assetId) await accounts(preferred.assetId, preferred.account);
     } catch (e) { if (request === assetRequest) { pagination.textContent = I18n.t('资产读取失败'); error.textContent = e.message; } }
@@ -145,9 +167,25 @@ function createJumpServerUI({ api, showMessage, changed }) {
     }
   };
   serverSelect.onchange = () => { clearTimeout(debounce); offset = 0; searchAssets(); };
-  const search = () => { renderAssetOptions(); };
-  assetSearch.oninput = () => { const choice = assetChoices.get(assetSearch.value); if (choice) { assetSelect.value = choice.id; error.textContent = ''; accounts(choice.id); return; } clearSelection(); renderAssetOptions(); };
-  assetSearch.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); const choice = assetChoices.get(assetSearch.value); if (choice) { assetSelect.value = choice.id; accounts(choice.id); } else renderAssetOptions(); } };
+  const search = () => { renderAssetOptions(); openAssetOptions(); };
+  assetSearch.onfocus = openAssetOptions;
+  assetSearch.onclick = openAssetOptions;
+  assetSearch.oninput = () => { const choice = assetChoices.get(assetSearch.value); if (choice) { selectAsset(choice, assetSearch.value); return; } clearSelection(); renderAssetOptions(); openAssetOptions(); };
+  assetSearch.onkeydown = event => {
+    const options = [...assetOptions.querySelectorAll('.asset-option')];
+    const active = options.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown') { event.preventDefault(); openAssetOptions(); options[Math.min(active + 1, options.length - 1)]?.focus(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); options[Math.max(active - 1, 0)]?.focus(); }
+    else if (event.key === 'Escape') closeAssetOptions();
+    else if (event.key === 'Enter') { event.preventDefault(); const choice = assetChoices.get(assetSearch.value); if (choice) selectAsset(choice, assetSearch.value); else options[0]?.focus(); }
+  };
+  assetOptions.addEventListener('keydown', event => {
+    const options = [...assetOptions.querySelectorAll('.asset-option')], active = options.indexOf(document.activeElement);
+    if (event.key === 'ArrowDown') { event.preventDefault(); options[Math.min(active + 1, options.length - 1)]?.focus(); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); if (active <= 0) assetSearch.focus(); else options[active - 1]?.focus(); }
+    else if (event.key === 'Escape') { closeAssetOptions(); assetSearch.focus(); }
+  });
+  document.addEventListener('pointerdown', event => { if (!assetCombobox.contains(event.target)) closeAssetOptions(); });
   region.querySelector('[data-action=search]').onclick = search;
   region.querySelector('[data-action=previous]').onclick = () => { offset = Math.max(0, offset - 30); searchAssets(); };
   region.querySelector('[data-action=next]').onclick = () => { offset += 30; searchAssets(); };

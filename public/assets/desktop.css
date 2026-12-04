@@ -382,6 +382,7 @@ html body.ui-aligned .terminal-tab:has([aria-selected=true]) {background:var(--s
 .about-identity h3 {font-size:15px;font-weight:600;margin:0;line-height:24px}
 .about-identity .update-version {white-space:nowrap}
 .about-identity .update-feedback {overflow-wrap:anywhere}
+html body.ui-aligned .group-options {background:var(--surface);border-color:var(--line);box-shadow:0 8px 20px #00000018}.group-option {color:var(--secondary)}.group-option:hover,.group-option[aria-selected=true] {background:var(--surface-active);color:var(--text)}
 .about-identity .update-feedback:empty {display:none}
 .about-identity .update-available {color:#b76a00;font-weight:500}
 .about-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;max-width:100%}
@@ -423,6 +424,16 @@ html body.ui-aligned .copy-status {background:var(--surface);color:var(--seconda
  .workspace .filters .search {flex-basis:100%}.workspace .filters select {flex:1 1 calc(50% - 8px);width:100px}
  .workspace footer {height:auto;min-height:38px;flex-wrap:wrap;gap:6px;padding-block:4px}
 }
+
+/* Searchable asset picker: shared popover treatment for light and dark themes. */
+html body.ui-aligned .asset-combobox {position:relative;display:block;margin-top:6px}
+html body.ui-aligned .asset-combobox .asset-search {margin-top:0}
+html body.ui-aligned .asset-popover {position:absolute;z-index:20;top:calc(100% + 5px);left:0;right:44px;max-height:220px;overflow:auto;padding:4px;background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;box-shadow:0 10px 24px #0002}
+html body.ui-aligned .asset-popover[hidden] {display:none}
+html body.ui-aligned .asset-option {display:block;width:100%;padding:7px 10px;border:0;border-radius:6px;background:transparent;color:var(--secondary);text-align:left;font:inherit;font-size:13px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+html body.ui-aligned .asset-option:hover,html body.ui-aligned .asset-option:focus-visible,html body.ui-aligned .asset-option[aria-selected=true] {background:var(--hover);color:var(--text);outline:none}
+html body.ui-aligned .asset-popover:empty {display:none}
+html[data-theme=dark] body.ui-aligned .asset-popover {box-shadow:0 12px 28px #0006}
 /* Collapsible sidebar */
 .sidebar .account-settings {align-items:center;gap:4px}
 .sidebar .account-settings .settings-toggle {width:auto;flex:1;min-width:0}
