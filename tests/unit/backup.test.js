@@ -30,4 +30,8 @@ test('validation rejects duplicate channels, unsafe names, invalid settings and 
   assert.throws(() => validateBackup(badEnabled), /备份设置无效/);
   const desktop = payload(); desktop.desktop.trayEnabled = false;
   assert.throws(() => validateBackup(desktop), /桌面配置无效/);
+  const lock = payload(); lock.preferences['ssh-hold-lock-timeout'] = '300';
+  assert.doesNotThrow(() => validateBackup(lock));
+  lock.preferences['ssh-hold-lock-timeout'] = '15';
+  assert.throws(() => validateBackup(lock), /备份界面配置无效/);
 });

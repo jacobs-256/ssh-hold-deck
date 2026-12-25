@@ -82,7 +82,7 @@
   login.innerHTML = I18n.html(`<form id="login-form"><div class="modal-head"><div><p class="login-brand">SSH Hold Deck</p><h2>密码登录</h2></div><i data-lucide="lock-keyhole"></i></div><label>密码<input name="password" type="password" required maxlength="256" autocomplete="current-password"></label><label id="login-confirm" hidden>确认密码<input name="confirmPassword" type="password" maxlength="256" autocomplete="new-password"></label><p class="error" role="alert"></p><div class="actions"><button class="primary" type="submit">登录</button></div></form>`);
   document.body.append(login);
   const loginBrand = login.querySelector('.login-brand');
-  loginBrand.innerHTML = '<img class="brand-icon brand-icon-light" src="/assets/ssh-hold-deck-light.svg" width="48" height="48" alt=""><img class="brand-icon brand-icon-dark" src="/assets/ssh-hold-deck-dark.svg" width="48" height="48" alt=""><span class="login-identity"><strong>SSH Hold Deck</strong><small>v1.2.8</small></span>';
+  loginBrand.innerHTML = '<img class="brand-icon brand-icon-light" src="/assets/ssh-hold-deck-light.svg" width="48" height="48" alt=""><img class="brand-icon brand-icon-dark" src="/assets/ssh-hold-deck-dark.svg" width="48" height="48" alt=""><span class="login-identity"><strong>SSH Hold Deck</strong><small>v1.2.9</small></span>';
   login.querySelector('.modal-head').before(loginBrand);
   login.querySelector('.modal-head > i')?.remove();
   const loginFooter = document.createElement('div');
@@ -217,7 +217,7 @@
       try { await call('/api/auth/logout', {}); location.reload(); } catch (e) { await window.showMessage(e.message); }
     };
     const preferences = document.createElement('section'); preferences.className = 'preferences-page'; preferences.hidden = true;
-    preferences.innerHTML = I18n.html(`<div class="preferences-heading"><h1><i data-lucide="settings"></i>设置</h1></div><section class="preferences-section"><h2>外观</h2><div class="preference-row"><h3>主题</h3><div class="theme-options"></div></div><div class="preference-row"><h3>语言</h3><div class="locale-options"></div></div></section><section class="preferences-section"><h2>通道管理</h2><div class="preference-row"><h3>刷新设置</h3><button type="button" class="secondary" data-setting="refresh"><i data-lucide="timer"></i>刷新设置</button></div></section><section class="preferences-section"><h2>账户</h2><div class="preference-row"><h3>修改密码</h3><button type="button" class="secondary" data-setting="password"><i data-lucide="key-round"></i>修改密码</button></div><div class="preference-row"><h3>退出登录</h3><button type="button" class="secondary danger" data-setting="logout"><i data-lucide="log-out"></i>退出登录</button></div></section><div class="preferences-version">SSH Hold Deck <span>v1.2.8</span></div>`);
+    preferences.innerHTML = I18n.html(`<div class="preferences-heading"><h1><i data-lucide="settings"></i>设置</h1></div><section class="preferences-section"><h2>外观</h2><div class="preference-row"><h3>主题</h3><div class="theme-options"></div></div><div class="preference-row"><h3>语言</h3><div class="locale-options"></div></div></section><section class="preferences-section"><h2>通道管理</h2><div class="preference-row"><h3>刷新设置</h3><button type="button" class="secondary" data-setting="refresh"><i data-lucide="timer"></i>刷新设置</button></div></section><section class="preferences-section"><h2>账户</h2><div class="preference-row"><h3>修改密码</h3><button type="button" class="secondary" data-setting="password"><i data-lucide="key-round"></i>修改密码</button></div><div class="preference-row"><h3>退出登录</h3><button type="button" class="secondary danger" data-setting="logout"><i data-lucide="log-out"></i>退出登录</button></div></section><div class="preferences-version">SSH Hold Deck <span>v1.2.9</span></div>`);
     document.querySelector('main').append(preferences);
     const textRow=document.createElement('div');textRow.className='preference-row';
     textRow.innerHTML=I18n.html(`<h3>文字大小</h3><div class="text-size-options" role="group" aria-label="文字大小">${[['small','小'],['default','默认'],['large','大'],['xlarge','特大']].map(([value,label],index)=>`<button type="button" data-text-size="${value}" aria-pressed="${textSize===value}"><i data-lucide="type" aria-hidden="true" style="width:${12+index*2}px;height:${12+index*2}px"></i><span>${label}</span></button>`).join('')}</div>`);
@@ -300,6 +300,19 @@
       catch(error){feedback.textContent=error.message;}
       finally{savingPassword=false;inlinePassword.querySelector('button').disabled=false;}
     };
+    const lockChoices=[[0,'关闭'],[30,'30秒'],[60,'1分钟'],[300,'5分钟'],[600,'10分钟']];
+    let lockTimeout=0;
+    try { const saved=Number(localStorage.getItem('ssh-hold-lock-timeout')); if (lockChoices.some(([value])=>value===saved)) lockTimeout=saved; } catch {}
+    const lockRow=document.createElement('div'); lockRow.className='preference-row';
+    lockRow.innerHTML=I18n.html(`<div class="setting-copy"><h3>锁屏</h3><p>无操作达到所选时间后退出登录，需要重新输入密码。关闭后仍保留 12 小时登录期限。</p></div><div class="refresh-options" role="group" aria-label="锁屏">${lockChoices.map(([value,label])=>`<button type="button" data-lock="${value}" aria-pressed="${lockTimeout===value}">${label}</button>`).join('')}</div>`);
+    passwordRow.after(lockRow);
+    lockRow.addEventListener('click', event => {
+      const button=event.target.closest('[data-lock]'); if (!button) return;
+      lockTimeout=Number(button.dataset.lock);
+      lockRow.querySelectorAll('[data-lock]').forEach(item=>item.setAttribute('aria-pressed', String(Number(item.dataset.lock)===lockTimeout)));
+      try { localStorage.setItem('ssh-hold-lock-timeout', String(lockTimeout)); } catch {}
+      window.Session?.setLockTimeout(lockTimeout);
+    });
     preferences.querySelector('[data-setting=logout]').onclick=()=>area.querySelector('[data-action=logout]').click();
     const serviceSection=document.createElement('section');serviceSection.className='preferences-section';
     serviceSection.innerHTML=I18n.html('<h2>系统</h2><div class="settings-group"><div class="preference-row"><div class="setting-copy"><h3>服务端口</h3><p>检测端口占用情况，保存后自动重启 Web 服务并跳转到新地址。Web 终端会断开，SSH 保活通道不受影响。</p><p class="service-active"></p></div><form class="service-port-form"><div class="setting-controls"><input name="port" type="number" min="1024" max="65535" required aria-label="服务端口"><button type="button" class="secondary" data-service="check">检测</button><button type="submit" class="secondary">保存</button></div><p class="setting-feedback" role="status"></p></form></div><div class="preference-row"><div class="setting-copy"><h3>自动选择可用端口</h3><p>配置端口被占用时，自动选择其他可用端口；与端口配置一起保存。</p></div><label class="service-switch"><input type="checkbox" name="autoSelect" role="switch" aria-label="自动选择可用端口"><span aria-hidden="true"></span></label></div></div>');
@@ -323,7 +336,7 @@
     backupRow.innerHTML = I18n.html('<div class="setting-copy"><h3>配置备份</h3><p>导出全部配置、通道及连接凭据为加密文件。导入会覆盖当前配置，端口配置在下次启动时生效。</p></div><form class="backup-controls"><input type="password" name="password" minlength="8" maxlength="256" required autocomplete="new-password" aria-label="备份密码" placeholder="备份密码（至少 8 个字符）"><div class="setting-controls"><button type="button" class="secondary" data-backup="export"><i data-lucide="download"></i>导出配置</button><button type="button" class="secondary" data-backup="import"><i data-lucide="upload"></i>导入配置</button></div><input type="file" accept=".json,application/json" hidden></form>');
     serviceSection.querySelector('.settings-group').append(backupRow);
     const backupForm = backupRow.querySelector('form'), backupFile = backupRow.querySelector('[type=file]');
-    const preferenceKeys = ['ssh-hold-language', 'ssh-hold-theme', 'ssh-hold-text-size', 'channelPageSize'];
+    const preferenceKeys = ['ssh-hold-language', 'ssh-hold-theme', 'ssh-hold-text-size', 'ssh-hold-lock-timeout', 'channelPageSize'];
     let backupBusy = false;
     const lockBackup = busy => { backupBusy = busy; backupRow.querySelectorAll('input,button').forEach(item => { item.disabled = busy; }); };
     backupForm.onsubmit = event => event.preventDefault();
@@ -384,7 +397,7 @@
     let serviceBusy=false;
     const updateRow = preferences.querySelector('.preferences-version');
     updateRow.className = 'preferences-about';
-    updateRow.innerHTML = I18n.html('<div class="about-identity"><img src="/assets/ssh-hold-deck-icon.svg" width="44" height="44" alt=""><div class="setting-copy"><h3>SSH Hold Deck <span class="update-version">v1.2.8</span></h3><p>SSH 通道管理与多标签终端</p><p class="update-feedback" role="status" aria-live="polite"></p><progress hidden aria-label="下载进度"></progress></div></div><div class="about-actions"><button type="button" class="secondary" data-update="check" hidden><i data-lucide="refresh-cw"></i>检查更新</button><button type="button" class="primary" data-update="download" hidden><i data-lucide="download"></i>下载更新</button><button type="button" class="primary" data-update="install" hidden><i data-lucide="rotate-cw"></i>安装并重启</button><a class="secondary about-download" href="https://github.com/jacobs-256/ssh-hold-deck/releases/latest" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>下载</a><a class="secondary" href="https://github.com/jacobs-256/ssh-hold-deck/issues" target="_blank" rel="noopener noreferrer"><i data-lucide="bug"></i>报告问题</a><a class="secondary" href="https://github.com/jacobs-256/ssh-hold-deck" target="_blank" rel="noopener noreferrer"><i data-lucide="git-fork"></i>GitHub</a></div><details class="about-release-notes" hidden><summary>更新说明</summary><pre class="update-notes"></pre></details>');
+    updateRow.innerHTML = I18n.html('<div class="about-identity"><img src="/assets/ssh-hold-deck-icon.svg" width="44" height="44" alt=""><div class="setting-copy"><h3>SSH Hold Deck <span class="update-version">v1.2.9</span></h3><p>SSH 通道管理与多标签终端</p><p class="update-feedback" role="status" aria-live="polite"></p><progress hidden aria-label="下载进度"></progress></div></div><div class="about-actions"><button type="button" class="secondary" data-update="check" hidden><i data-lucide="refresh-cw"></i>检查更新</button><button type="button" class="primary" data-update="download" hidden><i data-lucide="download"></i>下载更新</button><button type="button" class="primary" data-update="install" hidden><i data-lucide="rotate-cw"></i>安装并重启</button><a class="secondary about-download" href="https://github.com/jacobs-256/ssh-hold-deck/releases/latest" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link"></i>下载</a><a class="secondary" href="https://github.com/jacobs-256/ssh-hold-deck/issues" target="_blank" rel="noopener noreferrer"><i data-lucide="bug"></i>报告问题</a><a class="secondary" href="https://github.com/jacobs-256/ssh-hold-deck" target="_blank" rel="noopener noreferrer"><i data-lucide="git-fork"></i>GitHub</a></div><details class="about-release-notes" hidden><summary>更新说明</summary><pre class="update-notes"></pre></details>');
     updateRow.querySelector('.about-download').hidden = true;
     updateRow.addEventListener('click', async event => {
       const link = event.target.closest('.about-actions a');

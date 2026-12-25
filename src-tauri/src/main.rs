@@ -317,6 +317,7 @@ fn main() {
                     }
                 };
             let window = tauri::WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .initialization_script(r#"document.addEventListener('contextmenu',function(event){var node=event.target;if(node&&node.closest&&node.closest('input,textarea,[contenteditable="true"]'))return;var selection=document.getSelection();if(selection&&!selection.isCollapsed&&node&&selection.containsNode(node,true))return;event.preventDefault();},true);"#)
                 .title("SSH Hold Deck").inner_size(1280.0, 860.0).min_inner_size(800.0, 600.0)
                 .on_new_window(move |url, _| {
                     if matches!(url.scheme(), "https" | "http") {

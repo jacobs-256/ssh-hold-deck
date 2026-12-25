@@ -26,7 +26,7 @@ test('backup APIs require authentication and confirmation; restore credentials, 
       const response = await fetch(base + route, { method: body ? 'POST' : 'GET', headers: { origin, cookie, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       return { response, data: await response.json() };
     };
-    const exportBody = { password: 'backup-password', preferences: { 'ssh-hold-language': 'en', channelPageSize: '50' }, desktop: { closeBehavior: 'ask', trayEnabled: true } };
+    const exportBody = { password: 'backup-password', preferences: { 'ssh-hold-language': 'en', 'ssh-hold-lock-timeout': '300', channelPageSize: '50' }, desktop: { closeBehavior: 'ask', trayEnabled: true } };
     assert.equal((await request('/api/settings/backup/export', exportBody)).response.status, 401);
     const setup = await request('/api/auth/setup', { password: 'login-password', confirmPassword: 'login-password' });
     cookie = setup.response.headers.get('set-cookie').split(';')[0];

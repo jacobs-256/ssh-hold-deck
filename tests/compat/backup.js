@@ -53,6 +53,7 @@ export function validateBackup(payload) {
   const preferenceOptions = {
     'ssh-hold-language': ['auto', 'zh-CN', 'en'], 'ssh-hold-theme': ['auto', 'light', 'dark'],
     'ssh-hold-text-size': ['small', 'default', 'large', 'xlarge'],
+    'ssh-hold-lock-timeout': ['0', '30', '60', '300', '600'],
     'channelPageSize': ['10', '20', '50', '100'],
   };
   if (!object(preferences) || Object.entries(preferences).some(([key, value]) => !Object.hasOwn(preferenceOptions, key) || !preferenceOptions[key].includes(value))) invalid('备份界面配置无效');

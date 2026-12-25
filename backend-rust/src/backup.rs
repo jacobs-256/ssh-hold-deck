@@ -118,6 +118,7 @@ fn validate(payload: &Value) -> Result<()> {
             "ssh-hold-language" => &["auto", "zh-CN", "en"],
             "ssh-hold-theme" => &["auto", "light", "dark"],
             "ssh-hold-text-size" => &["small", "default", "large", "xlarge"],
+            "ssh-hold-lock-timeout" => &["0", "30", "60", "300", "600"],
             "channelPageSize" => &["10", "20", "50", "100"],
             _ => return Err(Error::bad("备份界面配置无效")),
         };
