@@ -2,7 +2,9 @@ name: Desktop Release
 
 # A person drafts or publishes the GitHub Release first. This workflow never
 # creates that Release and never changes its title, notes, draft, or pre-release
-# state. It only compiles installers and uploads them onto the existing Release.
+# state. Each platform uploads its installer as soon as that build finishes.
+# A platform that is still queued or has failed does not block the others.
+# latest.json lists only signed updater packages already attached to the Release.
 # Create the draft (and its v* tag) on the Releases page, then run this workflow
 # for that tag. Pushing the same tag also starts a build once the Release exists.
 on:
@@ -120,6 +122,8 @@ jobs:
   build:
     needs: [prepare, validate, wsl-backend]
     environment: release
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -272,48 +276,16 @@ jobs:
           path: dist-desktop/*
           if-no-files-found: error
           retention-days: 14
-
-  publish:
-    needs: [prepare, validate, build]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Check out the release uploader
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          ref: ${{ needs.prepare.outputs.commit }}
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          pattern: desktop-*
-          merge-multiple: true
-          path: installers
-      - name: Verify and upload all installers
-        working-directory: installers
+          ref: ${{ github.sha }}
+          sparse-checkout: scripts/publish-platform.mjs
+          sparse-checkout-cone-mode: false
+          path: release-uploader
+      - name: Publish this platform
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          test "$(find . -maxdepth 1 -name '*.dmg' | wc -l)" -eq 2
-          test "$(find . -maxdepth 1 -name '*.exe' | wc -l)" -eq 1
-          cat ./*.sha256 > SHA256SUMS.txt
-          sha256sum --check SHA256SUMS.txt
-          if ! gh release view "$RELEASE_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            echo "No GitHub Release exists for $RELEASE_TAG. Draft it first; this workflow does not create or publish releases." >&2
-            exit 1
-          fi
-          shopt -s nullglob
-          update_metadata=(update-*.json)
-          if [ "${#update_metadata[@]}" -gt 0 ]; then
-            gh release view "$RELEASE_TAG" --repo "$REPOSITORY" --json body --jq '.body' > release-notes.txt
-            node ../scripts/create-update-manifest.mjs . "$REPOSITORY" "$RELEASE_TAG" release-notes.txt
-          fi
-          assets=(./*.dmg ./*.exe ./*.app.tar.gz ./*.sig SHA256SUMS.txt)
-          gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$REPOSITORY" --clobber
-          if [ -f latest.json ]; then
-            gh release upload "$RELEASE_TAG" latest.json --repo "$REPOSITORY" --clobber
-          fi
+        run: node release-uploader/scripts/publish-platform.mjs dist-desktop

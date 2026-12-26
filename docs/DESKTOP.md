@@ -235,9 +235,11 @@ Release builds without either key publish standalone installers and checksums,
 without an online update manifest. Configuring only one key fails validation;
 online updates require both the public key and private key. Tauri creates signed
 `.app.tar.gz` macOS updates and signed Windows NSIS installers. Collection records
-the actual artifact name and signature for each architecture. Publication checks
-all three artifacts, creates `latest.json` from the Release notes, and uploads
-the packages before the manifest.
+the actual artifact name and signature for each architecture. Each platform
+uploads its installer as soon as that build finishes. A platform that is still
+queued or has failed does not block the others. `latest.json` is rewritten from
+the signed updater packages already attached, so it never points at a platform
+that has not been uploaded yet.
 
 Draft or publish the GitHub Release, including its `v*` tag, before building.
 Then run **Desktop Release** from Actions and enter that tag, or push the tag
