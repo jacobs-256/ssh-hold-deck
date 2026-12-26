@@ -5,12 +5,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const blockedSeverities = new Set(['moderate', 'high', 'critical']);
-// Accepted only while npm reports no available fix. Remove an entry after upgrading.
-export const acceptedAdvisories = new Map([
-  ['GHSA-qm7q-q8h9-jg8q', 'DOMPurify template-mode bypass; the UI uses the HTML profile and no patched release is available.'],
-  ['GHSA-hrxw-jjj6-2g2j', 'DOMPurify template-mode bypass; SAFE_FOR_TEMPLATES is not enabled.'],
-  ['GHSA-37g9-w4hg-h9qr', 'ws development-dependency memory exhaustion; npm audit reports no patched release yet.'],
-]);
 
 export function advisoryId(via) {
   const url = typeof via === 'string' ? via : via?.url || '';
@@ -25,10 +19,7 @@ export function unacceptableAdvisories(report) {
     if (!advisories.length) continue;
     for (const advisory of advisories) {
       const id = advisoryId(advisory);
-      const accepted = acceptedAdvisories.has(id);
-      if (!accepted || vulnerability.fixAvailable) {
-        problems.push(`${vulnerability.name}: ${id || advisory.title || vulnerability.severity}${vulnerability.fixAvailable ? ' has a fix available' : ''}`);
-      }
+      problems.push(`${vulnerability.name}: ${id || advisory.title || vulnerability.severity}${vulnerability.fixAvailable ? ' has a fix available' : ''}`);
     }
   }
   return problems;

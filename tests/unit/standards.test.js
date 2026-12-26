@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { unacceptableAdvisories, forbiddenTrackedPath, unpinnedActions } from '../../scripts/check-standards.mjs';
 
-test('dependency exceptions expire when a fix becomes available', () => {
-  const accepted = { vulnerabilities: { dompurify: { name: 'dompurify', severity: 'high', fixAvailable: false, via: [{ url: 'https://github.com/advisories/GHSA-qm7q-q8h9-jg8q', title: 'template bypass' }] } } };
-  assert.deepEqual(unacceptableAdvisories(accepted), []);
-  accepted.vulnerabilities.dompurify.fixAvailable = true;
-  assert.equal(unacceptableAdvisories(accepted).length, 1);
+test('moderate and higher advisories fail the compliance check', () => {
+  const report = { vulnerabilities: { dompurify: { name: 'dompurify', severity: 'high', fixAvailable: false, via: [{ url: 'https://github.com/advisories/GHSA-qm7q-q8h9-jg8q', title: 'template bypass' }] } } };
+  assert.equal(unacceptableAdvisories(report).length, 1);
+  report.vulnerabilities.dompurify.fixAvailable = true;
+  assert.match(unacceptableAdvisories(report)[0], /has a fix available/);
   assert.deepEqual(unacceptableAdvisories({ vulnerabilities: { leftpad: { name: 'leftpad', severity: 'moderate', fixAvailable: false, via: [{ url: 'https://github.com/advisories/GHSA-0000-0000-0000' }] } } }).length, 1);
   assert.deepEqual(unacceptableAdvisories({ vulnerabilities: { example: { name: 'example', severity: 'low', via: [{ url: 'https://github.com/advisories/GHSA-0000-0000-0000' }] } } }), []);
 });
