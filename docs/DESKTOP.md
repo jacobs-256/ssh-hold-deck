@@ -236,10 +236,17 @@ without an online update manifest. Configuring only one key fails validation;
 online updates require both the public key and private key. Tauri creates signed
 `.app.tar.gz` macOS updates and signed Windows NSIS installers. Collection records
 the actual artifact name and signature for each architecture. Publication checks
-all three artifacts, creates `latest.json` with release notes, uploads packages
-before the manifest, and publishes a new draft only after all uploads succeed.
-Existing published releases receive assets and the manifest last; avoid changing
-artifacts of a version already installed by users. Publish a new version instead.
+all three artifacts, creates `latest.json` from the Release notes, and uploads
+the packages before the manifest.
+
+Draft or publish the GitHub Release, including its `v*` tag, before building.
+Then run **Desktop Release** from Actions and enter that tag, or push the tag
+after the Release exists. The workflow compiles the installers and uploads them
+onto that Release. It does not create the Release and does not change its title,
+notes, draft, or pre-release state. Publish the draft yourself after checking
+the attached files. Re-running the workflow replaces files of the same name.
+Avoid replacing artifacts of a version already installed by users; publish a new
+version instead.
 
 Configuration changes, the updater source and scripts must be committed before
 creating the release tag. An old tag still builds its old sources and cannot gain

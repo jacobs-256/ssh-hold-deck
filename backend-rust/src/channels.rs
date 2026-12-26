@@ -639,7 +639,11 @@ pub async fn api(
     .to_string();
     let target_name = if *method == Method::PUT && pieces.len() > 2 {
         let requested = s(&body, "name");
-        if requested.is_empty() { name.clone() } else { requested.to_string() }
+        if requested.is_empty() {
+            name.clone()
+        } else {
+            requested.to_string()
+        }
     } else {
         name.clone()
     };
@@ -686,9 +690,7 @@ pub async fn api(
     if pieces.len() > 2 && old.is_none() && !app.store.is_unreadable(&name) {
         return Err(Error::status(404, "通道不存在"));
     }
-    if rename
-        && (app.store.config(&target_name)?.is_some()
-            || app.hold.join(&target_name).exists())
+    if rename && (app.store.config(&target_name)?.is_some() || app.hold.join(&target_name).exists())
     {
         return Err(Error::status(409, "通道名称已存在，请使用其他名称"));
     }
@@ -725,7 +727,8 @@ pub async fn api(
         .unwrap_or_default();
     let mut config = if create || *method == Method::PUT {
         app.identity(&mut body)?;
-        app.config_input(&body, &old.clone().unwrap_or(json!({}))).await?
+        app.config_input(&body, &old.clone().unwrap_or(json!({})))
+            .await?
     } else {
         old.clone().unwrap_or(json!({}))
     };
@@ -762,10 +765,22 @@ pub async fn api(
             app.store.rename(&name, &target_name, &config)?;
         } else {
             app.store.save(&target_name, &config)?;
-            if !create { app.stop_channel(&target_name).await?; }
+            if !create {
+                app.stop_channel(&target_name).await?;
+            }
         }
-        app.store.snapshot(&target_name, &json!({"status":"已断开","keepalive":"停了","remote":"","checkedAt":now()}))?;
-        let channel = app.channels()?.as_array().unwrap().iter().find(|c| c["name"] == target_name).cloned().unwrap_or_else(|| json!({"name":target_name,"status":"已断开","keepalive":"停了"}));
+        app.store.snapshot(
+            &target_name,
+            &json!({"status":"已断开","keepalive":"停了","remote":"","checkedAt":now()}),
+        )?;
+        let channel = app
+            .channels()?
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == target_name)
+            .cloned()
+            .unwrap_or_else(|| json!({"name":target_name,"status":"已断开","keepalive":"停了"}));
         return Ok(ok(json!({"ok":true,"channel":channel})));
     }
     app.proxy(&target_name, &config).await?;

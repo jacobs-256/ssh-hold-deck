@@ -7,12 +7,16 @@ use std::{
     io::{BufRead, BufReader, Write},
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::{atomic::{AtomicBool, Ordering}, mpsc::RecvTimeoutError, Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::RecvTimeoutError,
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tauri::{Manager, WebviewUrl};
-use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+use tauri_plugin_opener::OpenerExt;
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,70 +26,121 @@ struct DesktopSettings {
 }
 
 impl Default for DesktopSettings {
-    fn default() -> Self { Self { close_behavior: "ask".into(), tray_enabled: true } }
+    fn default() -> Self {
+        Self {
+            close_behavior: "ask".into(),
+            tray_enabled: true,
+        }
+    }
 }
 
 struct DesktopState(Mutex<DesktopSettings>);
 
 fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show(); let _ = window.unminimize(); let _ = window.set_focus();
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
     }
 }
 
-fn verify_desktop_origin(app: &tauri::AppHandle, window: &tauri::WebviewWindow) -> Result<(), String> {
+fn verify_desktop_origin(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+) -> Result<(), String> {
     let url = window.url().map_err(|e| e.to_string())?;
     let port = *app.state::<Arc<Backend>>().port.lock().unwrap();
-    if url.scheme() != "http" || url.host_str() != Some("127.0.0.1") || port.is_none() || url.port() != port {
+    if url.scheme() != "http"
+        || url.host_str() != Some("127.0.0.1")
+        || port.is_none()
+        || url.port() != port
+    {
         return Err("Untrusted settings origin".into());
     }
     Ok(())
 }
 
 #[tauri::command]
-fn desktop_open_link(app: tauri::AppHandle, window: tauri::WebviewWindow, url: String) -> Result<(), String> {
+fn desktop_open_link(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    url: String,
+) -> Result<(), String> {
     verify_desktop_origin(&app, &window)?;
     if ![
         "https://github.com/jacobs-256/ssh-hold-deck",
         "https://github.com/jacobs-256/ssh-hold-deck/issues",
         "https://github.com/jacobs-256/ssh-hold-deck/releases/latest",
-    ].contains(&url.as_str()) {
+    ]
+    .contains(&url.as_str())
+    {
         return Err("Unsupported external link".into());
     }
-    app.opener().open_url(url, None::<&str>).map_err(|error| error.to_string())
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-async fn desktop_save_backup(app: tauri::AppHandle, window: tauri::WebviewWindow, contents: String) -> Result<bool, String> {
+async fn desktop_save_backup(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    contents: String,
+) -> Result<bool, String> {
     verify_desktop_origin(&app, &window)?;
-    if contents.len() > 20 * 1024 * 1024 { return Err("Backup exceeds 20MB".into()); }
+    if contents.len() > 20 * 1024 * 1024 {
+        return Err("Backup exceeds 20MB".into());
+    }
     let envelope: serde_json::Value = serde_json::from_str(&contents).map_err(|e| e.to_string())?;
-    if envelope["format"].as_str() != Some("ssh-hold-deck-backup") || envelope["version"].as_u64() != Some(1) {
+    if envelope["format"].as_str() != Some("ssh-hold-deck-backup")
+        || envelope["version"].as_u64() != Some(1)
+    {
         return Err("Invalid backup format".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let file = app.dialog().file().add_filter("SSH Hold Deck backup", &["json"])
-            .set_file_name("ssh-hold-deck-backup.json").blocking_save_file();
-        let Some(file) = file else { return Ok(false); };
+        let file = app
+            .dialog()
+            .file()
+            .add_filter("SSH Hold Deck backup", &["json"])
+            .set_file_name("ssh-hold-deck-backup.json")
+            .blocking_save_file();
+        let Some(file) = file else {
+            return Ok(false);
+        };
         let path = file.into_path().map_err(|e| e.to_string())?;
         std::fs::write(path, contents).map_err(|e| e.to_string())?;
         Ok(true)
-    }).await.map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn desktop_settings(app: tauri::AppHandle, window: tauri::WebviewWindow, settings: Option<DesktopSettings>) -> Result<DesktopSettings, String> {
+fn desktop_settings(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    settings: Option<DesktopSettings>,
+) -> Result<DesktopSettings, String> {
     verify_desktop_origin(&app, &window)?;
     let state = app.state::<DesktopState>();
     let mut current = state.0.lock().unwrap();
     if let Some(settings) = settings {
-        if !["ask", "tray", "quit"].contains(&settings.close_behavior.as_str()) || (!settings.tray_enabled && settings.close_behavior == "tray") {
+        if !["ask", "tray", "quit"].contains(&settings.close_behavior.as_str())
+            || (!settings.tray_enabled && settings.close_behavior == "tray")
+        {
             return Err("Minimizing to tray requires a tray icon".into());
         }
         let path = app.path().app_config_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
-        std::fs::write(path.join("desktop-settings.json"), serde_json::to_vec(&settings).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        if let Some(tray) = app.tray_by_id("main") { tray.set_visible(settings.tray_enabled).map_err(|e| e.to_string())?; }
+        std::fs::write(
+            path.join("desktop-settings.json"),
+            serde_json::to_vec(&settings).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        if let Some(tray) = app.tray_by_id("main") {
+            tray.set_visible(settings.tray_enabled)
+                .map_err(|e| e.to_string())?;
+        }
         *current = settings;
     }
     Ok(current.clone())
@@ -107,7 +162,9 @@ impl Backend {
             // The Rust backend shuts down when its desktop owner's stdin closes.
             drop(child.stdin.take());
             for _ in 0..50 {
-                if child.try_wait().ok().flatten().is_some() { return; }
+                if child.try_wait().ok().flatten().is_some() {
+                    return;
+                }
                 std::thread::sleep(Duration::from_millis(100));
             }
             let _ = child.kill();
@@ -121,30 +178,48 @@ fn wsl_command() -> Command {
     use std::os::windows::process::CommandExt;
     let mut cmd = Command::new("wsl.exe");
     cmd.creation_flags(0x08000000);
-    if let Ok(distro) = std::env::var("SSH_HOLD_WSL_DISTRO") { cmd.args(["--distribution", &distro]); }
+    if let Ok(distro) = std::env::var("SSH_HOLD_WSL_DISTRO") {
+        cmd.args(["--distribution", &distro]);
+    }
     cmd
 }
 
 #[cfg(windows)]
 fn wsl_path(path: &std::path::Path) -> Result<String, String> {
-    let output = wsl_command().args(["--exec", "wslpath", "-u"]).arg(path).output().map_err(|e| e.to_string())?;
-    if !output.status.success() { return Err("Cannot map application paths into WSL.".into()); }
+    let output = wsl_command()
+        .args(["--exec", "wslpath", "-u"])
+        .arg(path)
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !output.status.success() {
+        return Err("Cannot map application paths into WSL.".into());
+    }
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, String> {
     let resources = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../desktop")
-    } else { app.path().resource_dir().map_err(|e| e.to_string())? };
+    } else {
+        app.path().resource_dir().map_err(|e| e.to_string())?
+    };
     let backend = resources.join("backend");
     #[cfg(not(windows))]
     {
-        let data = app.path().app_data_dir().map_err(|e| e.to_string())?.join("data");
+        let data = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("data");
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         let mut command = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
-        command.arg("--backend").current_dir(&backend)
+        command
+            .arg("--backend")
+            .current_dir(&backend)
             .env("SSH_HOLD_PUBLIC_DIR", backend.join("public"))
-            .env("SSH_HOLD_DESKTOP", "1").env("HOST", "127.0.0.1").env("SSH_HOLD_DESKTOP_TOKEN", token)
+            .env("SSH_HOLD_DESKTOP", "1")
+            .env("HOST", "127.0.0.1")
+            .env("SSH_HOLD_DESKTOP_TOKEN", token)
             .env("SSH_HOLD_WEB_DATA_DIR", data);
         Ok(command)
     }
@@ -152,14 +227,24 @@ fn backend_command(app: &tauri::AppHandle, token: &str) -> Result<Command, Strin
     {
         let kernel = wsl_command().args(["--exec", "uname", "-r"]).output()
             .map_err(|_| "WSL2 is required. Install WSL2 and initialize a Linux distribution, then reopen SSH Hold Deck.".to_string())?;
-        if !kernel.status.success() || !String::from_utf8_lossy(&kernel.stdout).to_lowercase().contains("wsl2") {
+        if !kernel.status.success()
+            || !String::from_utf8_lossy(&kernel.stdout)
+                .to_lowercase()
+                .contains("wsl2")
+        {
             return Err("An initialized WSL2 distribution is required. Run wsl --install and finish Linux user setup. SSH_HOLD_WSL_DISTRO can select a distribution.".into());
         }
         let home = std::env::var_os("USERPROFILE").ok_or("USERPROFILE is unavailable")?;
         let mut command = wsl_command();
-        command.args(["--exec", "bash", &wsl_path(&resources.join("start-wsl.sh"))?,
-            &wsl_path(&backend)?, &wsl_path(std::path::Path::new(&home))?,
-            app.package_info().version.to_string().as_str(), token]);
+        command.args([
+            "--exec",
+            "bash",
+            &wsl_path(&resources.join("start-wsl.sh"))?,
+            &wsl_path(&backend)?,
+            &wsl_path(std::path::Path::new(&home))?,
+            app.package_info().version.to_string().as_str(),
+            token,
+        ]);
         Ok(command)
     }
 }
@@ -180,8 +265,17 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
     let logs = app.path().app_log_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
     let log = std::fs::File::create(logs.join("backend.log")).map_err(|e| e.to_string())?;
-    let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|e| format!("{e}\nBackend resources: {}", command.get_program().to_string_lossy()))?;
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "{e}\nBackend resources: {}",
+                command.get_program().to_string_lossy()
+            )
+        })?;
     let stdout = child.stdout.take().ok_or("Missing backend stdout")?;
     let stderr = child.stderr.take().ok_or("Missing backend stderr")?;
     *state.child.lock().unwrap() = Some(child);
@@ -196,7 +290,9 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
             let _ = log.flush();
             let mut tail = stderr_tail.lock().unwrap();
             tail.push_back(line);
-            while tail.len() > 20 { tail.pop_front(); }
+            while tail.len() > 20 {
+                tail.pop_front();
+            }
         }
     });
     let (sender, receiver) = std::sync::mpsc::channel();
@@ -206,7 +302,9 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(event) = line.strip_prefix("SSH_HOLD_DESKTOP_READY ") {
                 if let Ok(value) = serde_json::from_str::<serde_json::Value>(event) {
-                    if value["token"].as_str() != Some(&token) { continue; }
+                    if value["token"].as_str() != Some(&token) {
+                        continue;
+                    }
                     if let Some(port) = value["port"].as_u64().filter(|p| *p > 0 && *p <= 65535) {
                         *reader_state.port.lock().unwrap() = Some(port as u16);
                         let _ = sender.send(port);
@@ -216,14 +314,25 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
         }
         let was_running = reader_state.port.lock().unwrap().take().is_some();
         if was_running && !reader_state.stopping.load(Ordering::Acquire) {
-            show_error(&reader_app, "The backend exited. Check backend.log in the application log directory.");
+            show_error(
+                &reader_app,
+                "The backend exited. Check backend.log in the application log directory.",
+            );
         }
     });
     let port = match receiver.recv_timeout(Duration::from_secs(90)) {
         Ok(port) => port,
         Err(RecvTimeoutError::Timeout) => {
-            let detail = tail.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("
-");
+            let detail = tail
+                .lock()
+                .unwrap()
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(
+                    "
+",
+                );
             let log_path = logs.join("backend.log");
             let hint = if cfg!(windows) {
                 "\nOn Windows, verify WSL2 is initialized."
@@ -231,7 +340,11 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
                 ""
             };
             return Err(if detail.trim().is_empty() {
-                format!("Backend startup timed out.\nLog: {}{}", log_path.display(), hint)
+                format!(
+                    "Backend startup timed out.\nLog: {}{}",
+                    log_path.display(),
+                    hint
+                )
             } else {
                 format!(
                     "Backend startup timed out.\nLog: {}\n\n{}{}",
@@ -243,7 +356,13 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
         }
         Err(RecvTimeoutError::Disconnected) => {
             let _ = stderr_log.join();
-            let detail = tail.lock().unwrap().iter().cloned().collect::<Vec<_>>().join("\n");
+            let detail = tail
+                .lock()
+                .unwrap()
+                .iter()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("\n");
             return Err(if detail.trim().is_empty() {
                 "The backend exited during startup. Check backend.log in the application log directory.".into()
             } else {
@@ -252,14 +371,19 @@ fn start_backend(app: tauri::AppHandle, state: Arc<Backend>) -> Result<(), Strin
         }
     };
     if let Some(window) = app.get_webview_window("main") {
-        window.navigate(format!("http://127.0.0.1:{port}/").parse().unwrap()).map_err(|e| e.to_string())?;
+        window
+            .navigate(format!("http://127.0.0.1:{port}/").parse().unwrap())
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
 fn main() {
-    if std::env::args().any(|arg|arg=="--backend") {
-        if let Err(error)=tauri::async_runtime::block_on(ssh_hold_backend::run()) {eprintln!("{error}");std::process::exit(1);}
+    if std::env::args().any(|arg| arg == "--backend") {
+        if let Err(error) = tauri::async_runtime::block_on(ssh_hold_backend::run()) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
         return;
     }
     let backend = Arc::new(Backend::default());
@@ -345,6 +469,8 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("Unable to initialize SSH Hold Deck desktop");
     app.run(move |_, event| {
-        if matches!(event, tauri::RunEvent::Exit) { backend.stop(); }
+        if matches!(event, tauri::RunEvent::Exit) {
+            backend.stop();
+        }
     });
 }

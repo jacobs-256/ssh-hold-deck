@@ -11,8 +11,13 @@ Keep changes focused. Preserve same-origin checks, session authorization, argume
 Run the relevant checks before proposing a change:
 
 ```sh
+cargo fmt --check --manifest-path backend-rust/Cargo.toml --all
+cargo fmt --check --manifest-path src-tauri/Cargo.toml --all
+node scripts/check-standards.mjs
 npm test
 ```
+
+Pushes and pull requests to `main` run those style, compliance, and test checks. They do not build desktop installers. Installers are built only by the release workflow.
 
 For UI changes, verify desktop and narrow layouts, loading/error states, and both interface languages. Update both README translations when behavior or setup requirements change. Test fixtures should use temporary directories and mocked SSH/API behavior rather than production connections.
 

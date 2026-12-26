@@ -1,14 +1,17 @@
 name: Desktop Release
 
+# A person drafts or publishes the GitHub Release first. This workflow never
+# creates that Release and never changes its title, notes, draft, or pre-release
+# state. It only compiles installers and uploads them onto the existing Release.
+# Create the draft (and its v* tag) on the Releases page, then run this workflow
+# for that tag. Pushing the same tag also starts a build once the Release exists.
 on:
   push:
     tags: ['v*']
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to create or reuse (for example v1.0.0)
+        description: Existing draft or published release tag (for example v1.2.9)
         required: true
         type: string
       apple_signing:
@@ -47,26 +50,30 @@ jobs:
       - name: Resolve and validate release commit
         id: meta
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$ ]]; then
             echo "Invalid release tag: $RELEASE_TAG" >&2
             exit 1
           fi
-          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
-            git checkout --detach "refs/tags/$RELEASE_TAG"
-          elif [[ "$EVENT_NAME" != 'workflow_dispatch' ]]; then
-            echo "Release tag does not exist: $RELEASE_TAG" >&2
+          if ! git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            echo "Tag $RELEASE_TAG does not exist. Draft the GitHub Release for this tag first." >&2
             exit 1
           fi
+          git checkout --detach "refs/tags/$RELEASE_TAG"
           node scripts/check-release-version.mjs
-          if ! git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG"
-            git push origin "refs/tags/$RELEASE_TAG"
-          fi
+          # Drafting a release can push its tag a moment before the Release is visible.
+          for attempt in 1 2 3 4 5 6; do
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              echo "No GitHub Release exists for $RELEASE_TAG. Draft it first; this workflow only uploads build artifacts." >&2
+              exit 1
+            fi
+            sleep 10
+          done
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -296,11 +303,8 @@ jobs:
           cat ./*.sha256 > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
           if ! gh release view "$RELEASE_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
-            release_args=()
-            if [[ "$RELEASE_TAG" == *-* ]]; then release_args+=(--prerelease); fi
-            gh release create "$RELEASE_TAG" --repo "$REPOSITORY" \
-              --title "SSH Hold Deck $RELEASE_TAG" --generate-notes --verify-tag --draft \
-              "${release_args[@]}"
+            echo "No GitHub Release exists for $RELEASE_TAG. Draft it first; this workflow does not create or publish releases." >&2
+            exit 1
           fi
           shopt -s nullglob
           update_metadata=(update-*.json)
@@ -313,4 +317,3 @@ jobs:
           if [ -f latest.json ]; then
             gh release upload "$RELEASE_TAG" latest.json --repo "$REPOSITORY" --clobber
           fi
-          gh release edit "$RELEASE_TAG" --repo "$REPOSITORY" --draft=false

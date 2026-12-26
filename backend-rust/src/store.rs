@@ -102,11 +102,7 @@ fn load_key(directory: &Path, stored: &[(String, String)]) -> Result<[u8; 32]> {
         .ok()
         .and_then(|text| crypto::parse_key(&text));
     if let Some(key) = existing {
-        if stored.is_empty()
-            || stored
-                .iter()
-                .any(|(_, raw)| unseal_with(raw, &key).is_ok())
-        {
+        if stored.is_empty() || stored.iter().any(|(_, raw)| unseal_with(raw, &key).is_ok()) {
             return Ok(key);
         }
         eprintln!("vault.key cannot decrypt the existing records; trying legacy identities");
@@ -150,7 +146,10 @@ fn load_key(directory: &Path, stored: &[(String, String)]) -> Result<[u8; 32]> {
 }
 impl Store {
     pub fn open(directory: PathBuf) -> Result<Self> {
-        eprintln!("SSH Hold Deck backend: opening data store {}", directory.display());
+        eprintln!(
+            "SSH Hold Deck backend: opening data store {}",
+            directory.display()
+        );
         private_dir(&directory)?;
         let file = directory.join("channels.sqlite");
         let db = Connection::open(&file)?;
@@ -158,14 +157,20 @@ impl Store {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS channels(name TEXT PRIMARY KEY,config TEXT NOT NULL);CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);CREATE TABLE IF NOT EXISTS channel_status(name TEXT PRIMARY KEY,snapshot TEXT NOT NULL);CREATE TABLE IF NOT EXISTS web_sessions(token_hash TEXT PRIMARY KEY,expires INTEGER NOT NULL);")?;
         let stored = rows(&db)?;
-        eprintln!("SSH Hold Deck backend: resolving vault key ({} records)", stored.len());
+        eprintln!(
+            "SSH Hold Deck backend: resolving vault key ({} records)",
+            stored.len()
+        );
         let key = load_key(&directory, &stored)?;
         let unreadable = stored
             .iter()
             .filter(|(_, raw)| unseal_with(raw, &key).is_err())
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>();
-        eprintln!("SSH Hold Deck backend: vault ready, {} unreadable records", unreadable.len());
+        eprintln!(
+            "SSH Hold Deck backend: vault ready, {} unreadable records",
+            unreadable.len()
+        );
         let store = Self {
             db: Mutex::new(db),
             directory,
@@ -186,7 +191,11 @@ impl Store {
         self.unreadable.lock().unwrap().clone()
     }
     pub fn is_unreadable(&self, name: &str) -> bool {
-        self.unreadable.lock().unwrap().iter().any(|entry| entry == name)
+        self.unreadable
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|entry| entry == name)
     }
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
@@ -336,7 +345,11 @@ impl Store {
                 r.get(0)
             })
             .optional()?;
-        if existing.and_then(|s| unseal_with(&s, &self.key).ok()).as_ref() != Some(previous) {
+        if existing
+            .and_then(|s| unseal_with(&s, &self.key).ok())
+            .as_ref()
+            != Some(previous)
+        {
             return Ok(false);
         }
         db.execute(

@@ -87,7 +87,10 @@ pub fn legacy_keys() -> Vec<[u8; 32]> {
         .collect::<Vec<_>>();
     hosts.sort();
     hosts.dedup();
-    let mut keys = hosts.iter().map(|host| legacy_key_for(host)).collect::<Vec<_>>();
+    let mut keys = hosts
+        .iter()
+        .map(|host| legacy_key_for(host))
+        .collect::<Vec<_>>();
     keys.sort();
     keys.dedup();
     keys
@@ -179,7 +182,10 @@ mod tests {
         let key = legacy_key_for("host.example");
         assert_eq!(parse_key(&encode_key(&key)), Some(key));
         assert!(parse_key("not-hex").is_none());
-        let current = hostname::get().unwrap_or_default().to_string_lossy().into_owned();
+        let current = hostname::get()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         assert!(legacy_keys().contains(&legacy_key_for(&current)));
     }
     #[test]
